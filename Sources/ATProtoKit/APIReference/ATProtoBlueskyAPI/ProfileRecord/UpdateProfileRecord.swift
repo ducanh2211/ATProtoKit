@@ -78,7 +78,7 @@ extension ATProtoBluesky {
         var newPinnedPost: ComAtprotoLexicon.Repository.StrongReference? = profile.pinnedPost
 
         for uniqueField in uniqueFields {
-            let accessToken = try await keychain.retrieveAccessToken()
+            let accessToken = try await keychain.retrieveAccessToken(for: session.sessionDID)
 
             switch uniqueField {
                 case .displayName(let displayNameField):

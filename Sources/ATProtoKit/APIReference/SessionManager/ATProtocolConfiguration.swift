@@ -15,6 +15,7 @@ import FoundationNetworking
 /// This is for handling App Passwords. At this time, an implementation of a
 /// ``SessionConfiguration`` instance is required if you need OAuth support.
 final public class ATProtocolConfiguration: SessionConfiguration {
+    public let sessionDID: String? = nil
 
     public let instanceUUID: UUID
 

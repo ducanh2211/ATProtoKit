@@ -12,8 +12,8 @@ import FoundationNetworking
 
 /// Defines the requirements for session configurations within ATProtoKit.
 ///
-/// This protocol contains default implementations for the methods used. You can choose
-/// to use those implementations, or create your own.
+/// This protocol defines the interface that session management implementations must conform to.
+/// The primary concrete implementation is ``ATProtocolConfiguration``.
 ///
 /// When implementing this protocol onto your `class`, you should keep in mind of a few things:
 /// - `class`es that conform to `SessionConfiguration` must be marked `final` and
@@ -34,11 +34,17 @@ public protocol SessionConfiguration: AnyObject, Sendable {
     /// An instance of `URLSessionConfiguration`.
     var configuration: URLSessionConfiguration { get }
 
+    /// The decentralized identifier (DID) of the current session.
+    ///
+    /// This is `nil` if no session has been established yet.
+    var sessionDID: String? { get }
+
+    
     /// A `UUID` object specific to the `UserSession` instance.
     ///
     /// This is used to look for the `UserSession` instance within `UserSessionRegistry`.
     var instanceUUID: UUID { get }
-
+    
     /// The async stream that receives user-provided authentication codes.
     ///
     /// This stream should be awaited by conforming types to receive
@@ -145,6 +151,22 @@ public protocol SessionConfiguration: AnyObject, Sendable {
     /// - Throws: An ``ATProtoError``-conforming error type, depending on the issue. Go to
     /// ``ATAPIError`` and ``ATRequestPrepareError`` for more details.
     func refreshSession() async throws
+    
+    /// Resumes a previously persisted session.
+    ///
+    /// This method attempts to restore a session using the refresh token stored in the
+    /// keychain. If the refresh token is still valid, it will be used to obtain a new
+    /// access token. If the refresh token has expired, the method will attempt to
+    /// re-authenticate using the stored handle and password.
+    ///
+    /// On success, the session is registered in ``UserSessionRegistry`` and the
+    /// ``SessionMetadata`` is updated in the keychain.
+    ///
+    /// - Parameter did: The decentralized identifier (DID) of session to resume.
+    ///
+    /// - Throws: An ``ATProtoError``-conforming error type if the session cannot be
+    /// resumed (e.g., no stored credentials, network failure, or server-side invalidation).
+    func resumeSession() async throws
 
     /// Deletes the user session.
     ///
@@ -235,11 +257,11 @@ extension SessionConfiguration {
                 pdsURL: self.pdsURL
             )
 
-            try await keychainProtocol.saveAccessToken(response.accessToken)
-            try await keychainProtocol.saveRefreshToken(response.refreshToken)
+            try await keychainProtocol.saveAccessToken(response.accessToken, for: instanceUUID.uuidString)
+            try await keychainProtocol.saveRefreshToken(response.refreshToken, for: instanceUUID.uuidString)
 
             if let password {
-                try await keychainProtocol.savePassword(password)
+                try await keychainProtocol.savePassword(password, for: instanceUUID.uuidString)
             }
 
             await UserSessionRegistry.shared.register(instanceUUID, session: userSession)
@@ -348,9 +370,9 @@ extension SessionConfiguration {
                 pdsURL: self.pdsURL
             )
 
-            try await keychainProtocol.saveAccessToken(response.accessToken)
-            try await keychainProtocol.saveRefreshToken(response.refreshToken)
-            try await keychainProtocol.savePassword(password)
+            try await keychainProtocol.saveAccessToken(response.accessToken, for: instanceUUID.uuidString)
+            try await keychainProtocol.saveRefreshToken(response.refreshToken, for: instanceUUID.uuidString)
+            try await keychainProtocol.savePassword(password, for: instanceUUID.uuidString)
 
             await UserSessionRegistry.shared.register(instanceUUID, session: userSession)
         } catch {
@@ -366,7 +388,7 @@ extension SessionConfiguration {
         }
 
         do {
-            accessToken = try await keychainProtocol.retrieveAccessToken()
+            accessToken = try await keychainProtocol.retrieveAccessToken(for: instanceUUID.uuidString)
         } catch {
             throw ATProtocolConfiguration.ATProtocolConfigurationError.noSessionToken(message: "The access token doesn't exist.")
         }
@@ -441,7 +463,7 @@ extension SessionConfiguration {
         }
 
         do {
-            refreshToken = try await keychainProtocol.retrieveRefreshToken()
+            refreshToken = try await keychainProtocol.retrieveRefreshToken(for: instanceUUID.uuidString)
         } catch {
             throw ATProtocolConfiguration.ATProtocolConfigurationError.noSessionToken(message: "The access token doesn't exist.")
         }
@@ -455,7 +477,7 @@ extension SessionConfiguration {
 
                 try await self.authenticate(
                     with: handle,
-                    password: try keychainProtocol.retrievePassword()
+                    password: try keychainProtocol.retrievePassword(for: instanceUUID.uuidString)
                 )
             }
         } catch {
@@ -503,8 +525,8 @@ extension SessionConfiguration {
                 pdsURL: self.pdsURL
             )
 
-          try await keychainProtocol.saveAccessToken(response.accessToken)
-          try await keychainProtocol.saveRefreshToken(response.refreshToken)
+            try await keychainProtocol.saveAccessToken(response.accessToken, for: instanceUUID.uuidString)
+            try await keychainProtocol.saveRefreshToken(response.refreshToken, for: instanceUUID.uuidString)
           
           _ = await UserSessionRegistry.shared.register(instanceUUID, session: updatedUserSession)
         } catch {
@@ -516,7 +538,7 @@ extension SessionConfiguration {
         let refreshToken: String
 
         do {
-            refreshToken = try await keychainProtocol.retrieveRefreshToken()
+            refreshToken = try await keychainProtocol.retrieveRefreshToken(for: instanceUUID.uuidString)
         } catch {
             throw ATProtocolConfiguration.ATProtocolConfigurationError.noSessionToken(message: "The access token doesn't exist.")
         }
@@ -530,7 +552,7 @@ extension SessionConfiguration {
 
                 try await self.authenticate(
                     with: handle,
-                    password: try keychainProtocol.retrievePassword()
+                    password: try keychainProtocol.retrievePassword(for: instanceUUID.uuidString)
                 )
             }
         } catch {
@@ -571,7 +593,7 @@ extension SessionConfiguration {
     }
 
     public func ensureValidToken() async throws {
-        let accessToken = try await keychainProtocol.retrieveAccessToken()
+        let accessToken = try await keychainProtocol.retrieveAccessToken(for: instanceUUID.uuidString)
         
         do {
             if try SessionToken(sessionToken: accessToken).payload.expiresAt.addingTimeInterval(10) <= Date() {
@@ -581,5 +603,9 @@ extension SessionConfiguration {
             // If we can't parse the token, continue with the original token
             // The API call will fail with proper error if token is invalid
         }
+    }
+    
+    public func resumeSession() async throws {
+        try await refreshSession()
     }
 }

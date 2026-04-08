@@ -420,7 +420,7 @@ extension ATProtoBluesky {
         if let embedUnion = embed {
             do {
                 if let keychain = sessionConfiguration?.keychainProtocol {
-                    let accessToken = try await keychain.retrieveAccessToken()
+                    let accessToken = try await keychain.retrieveAccessToken(for: session.sessionDID)
 
                     switch embedUnion {
                         case .images(let images):
@@ -828,7 +828,7 @@ extension ATProtoBluesky {
         // Grab the access token.
         do {
             let keychain = sessionConfiguration?.keychainProtocol
-            if let accessToken = try? await keychain?.retrieveAccessToken() {
+            if let accessToken = try? await keychain?.retrieveAccessToken(for: session.sessionDID) {
                 if let pdsURL = session.pdsURL, let imageData = image {
                     thumbnailImage = try await ATProtoKit(canUseBlueskyRecords: false).uploadBlob(
                         pdsURL: pdsURL,

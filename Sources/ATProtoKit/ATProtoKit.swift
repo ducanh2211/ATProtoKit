@@ -61,9 +61,11 @@ extension ATProtoKitConfiguration {
         // Check if the session exists and has a valid access token.
         if let sessionConfiguration = sessionConfiguration {
             do {
+                guard let sessionDID = sessionConfiguration.sessionDID else { return nil }
+
                 // Ensure token is valid before retrieving it
                 try await sessionConfiguration.ensureValidToken()
-                let accessToken = try await sessionConfiguration.keychainProtocol.retrieveAccessToken()
+                let accessToken = try await sessionConfiguration.keychainProtocol.retrieveAccessToken(for: sessionDID)
                 return "Bearer \(accessToken)"
             } catch {
                 return nil
@@ -79,8 +81,9 @@ extension ATProtoKitConfiguration {
     /// - Returns: A ``UserSession`` instance that's applicable to the session (if it exists),
     /// or `nil` (if it doesn't).
     public func getUserSession() async throws -> UserSession? {
-        guard let sessionConfiguration = sessionConfiguration else { return nil }
-        let userSession = await UserSessionRegistry.shared.getSession(for: sessionConfiguration.instanceUUID)
+        guard let sessionConfiguration = sessionConfiguration,
+              let sessionDID = sessionConfiguration.sessionDID else { return nil }
+        let userSession = try? await sessionConfiguration.keychainProtocol.retrieveUserSession(for: sessionDID)
         return userSession
     }
 
@@ -178,6 +181,10 @@ public final class ATProtoKit: Sendable, ATProtoKitConfiguration, ATRecordConfig
 
         var finalConfiguration = apiClientConfiguration ?? APIClientConfiguration()
         finalConfiguration.urlSessionConfiguration = apiClientConfiguration?.urlSessionConfiguration ?? sessionConfiguration?.configuration ?? .default
+        finalConfiguration.responseInterceptor = sessionConfiguration as? ATResponseInterceptor
+        #if DEBUG
+        finalConfiguration.logger = ConsoleDebugger()
+        #endif
 
         self.apiClientService = APIClientService(
             with: finalConfiguration
@@ -310,6 +317,7 @@ public final class ATProtoAdmin: Sendable, ATProtoKitConfiguration {
 
         var finalConfiguration = apiClientConfiguration ?? APIClientConfiguration()
         finalConfiguration.urlSessionConfiguration = apiClientConfiguration?.urlSessionConfiguration ?? sessionConfiguration?.configuration ?? .default
+        finalConfiguration.responseInterceptor = sessionConfiguration as? ATResponseInterceptor
 
         self.apiClientService = APIClientService(
             with: finalConfiguration

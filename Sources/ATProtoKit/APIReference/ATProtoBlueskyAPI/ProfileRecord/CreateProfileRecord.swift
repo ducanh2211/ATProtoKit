@@ -178,7 +178,7 @@ extension ATProtoBluesky {
 
         // avatarImage
         var profileAvatarImage: ComAtprotoLexicon.Repository.UploadBlobOutput? = nil
-        let accessToken = try await keychain.retrieveAccessToken()
+        let accessToken = try await keychain.retrieveAccessToken(for: session.sessionDID)
 
         if let avatarImage = avatarImage {
             let postEmbed = try await uploadImages(

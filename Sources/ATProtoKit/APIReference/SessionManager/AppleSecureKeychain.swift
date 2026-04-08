@@ -59,7 +59,7 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// - Returns: The user account's access token.
     ///
     /// - Throws:
-    public func retrieveAccessToken() async throws -> String {
+    public func retrieveAccessToken(for did: String) async throws -> String {
         guard let cachedAccessToken = cachedAccessToken else {
             throw ApplSecureKeychainError.accessTokenNotFound
         }
@@ -72,7 +72,7 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// - Parameter accessToken: The user account's access token to save.
     ///
     /// - Throws:
-    public func saveAccessToken(_ accessToken: String) async throws {
+    public func saveAccessToken(_ accessToken: String, for did: String) async throws {
         cachedAccessToken = accessToken
     }
 
@@ -82,14 +82,14 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// `SessionConfiguration` if you're deleting the session.
     ///
     /// - Throws:
-    public func deleteAccessToken() async throws {
+    public func deleteAccessToken(for did: String) async throws {
         cachedAccessToken = nil
     }
 
     /// Retrieves the user account's refresh token.
     ///
     /// - Throws:
-    public func retrieveRefreshToken() async throws -> String {
+    public func retrieveRefreshToken(for did: String) async throws -> String {
         if let cached = cachedRefreshToken {
             return cached
         }
@@ -104,7 +104,7 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// - Parameter refreshToken: The user account's refresh token.
     ///
     /// - Throws: `ApplSecureKeychainError.unhandledStatus` if the operation failed.
-    public func saveRefreshToken(_ refreshToken: String) async throws {
+    public func saveRefreshToken(_ refreshToken: String, for did: String) async throws {
         try await saveOrUpdateItem(refreshToken, forKey: refreshTokenKey)
         cachedRefreshToken = refreshToken
     }
@@ -114,7 +114,7 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// - Parameter newRefreshToken: The user account's updated refresh token.
     ///
     /// - Throws:
-    public func updateRefreshToken(_ newRefreshToken: String) async throws {
+    public func updateRefreshToken(_ newRefreshToken: String, for did: String) async throws {
         try await saveOrUpdateItem(newRefreshToken, forKey: refreshTokenKey)
         cachedRefreshToken = newRefreshToken
     }
@@ -125,7 +125,7 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// `SessionConfiguration` if you're deleting the session.
     ///
     /// - Throws:
-    public func deleteRefreshToken() async throws {
+    public func deleteRefreshToken(for did: String) async throws {
         try await deleteItem(forKey: refreshTokenKey)
         cachedRefreshToken = nil
     }
@@ -135,7 +135,7 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// - Returns: The user account's password to save.
     ///
     /// - Throws:
-    public func retrievePassword() async throws -> String {
+    public func retrievePassword(for did: String) async throws -> String {
         if let cached = cachedPassword {
             return cached
         }
@@ -151,7 +151,7 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// - Parameter password: The user account's password to save.
     ///
     /// - Throws: `ApplSecureKeychainError.unhandledStatus` if the operation failed.
-    public func savePassword(_ password: String) async throws {
+    public func savePassword(_ password: String, for did: String) async throws {
         try await saveOrUpdateItem(password, forKey: passwordKey)
         cachedPassword = password
     }
@@ -161,7 +161,7 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// - Parameter newPassword: The updated password.
     ///
     /// - Throws: `ApplSecureKeychainError.unhandledStatus` if the operation failed.
-    public func updatePassword(_ newPassword: String) async throws {
+    public func updatePassword(_ newPassword: String, for did: String) async throws {
         try await saveOrUpdateItem(newPassword, forKey: passwordKey)
         cachedPassword = newPassword
     }
@@ -172,11 +172,25 @@ public actor AppleSecureKeychain: SecureKeychainProtocol {
     /// `SessionConfiguration` if you're deleting the session.
     ///
     /// - Throws:
-    public func deletePassword() async throws {
+    public func deletePassword(for did: String) async throws {
         try await deleteItem(forKey: passwordKey)
         cachedPassword = nil
     }
 
+    public func saveActiveAccountDID(_ did: String) async throws { }
+
+    public func retrieveActiveAccountDID() async throws -> String? { nil }
+
+    public func clearActiveAccountDID() async throws { }
+    
+    public func retrieveUserSession(for did: String) async throws -> UserSession { UserSession(handle: "", sessionDID: "", isEmailAuthenticationFactorEnabled: nil, isActive: nil, status: nil, serviceEndpoint: URL(string: "")!) }
+
+    public func saveUserSession(_ session: UserSession, for did: String) async throws { }
+
+    public func deleteUserSession(for did: String) async throws { }
+
+    public func listAllStoredUserSessions() async throws -> [UserSession] { [] }
+    
     // MARK: - Helpers
 
     /// Saves or updates a keychain item.

@@ -32,7 +32,7 @@ public protocol SecureKeychainProtocol: Sendable {
     /// ```swift
     /// var accessToken: String?
     ///
-    /// func retrieveAccessToken() -> String? {
+    /// func retrieveAccessToken(for did: String) -> String? {
     ///     return self.accessToken
     /// }
     /// ```
@@ -40,7 +40,7 @@ public protocol SecureKeychainProtocol: Sendable {
     /// - Returns: The access token of the account.
     ///
     /// - Throws: An error if the access token doesn't exist.
-    func retrieveAccessToken() async throws -> String
+    func retrieveAccessToken(for did: String) async throws -> String
 
     /// Saves the access token of the account.
     ///
@@ -52,13 +52,14 @@ public protocol SecureKeychainProtocol: Sendable {
     /// ```swift
     /// var accessToken: String?
     ///
-    /// func saveAccessToken(_ accessToken: String) throws {
+    /// func saveAccessToken(_ accessToken: String, for did: String) throws {
     ///     self.accessToken = accessToken
     /// }
     ///```
     ///
     /// - Parameter accessToken: The token used to authenticate to the service.
-    func saveAccessToken(_ accessToken: String) async throws
+    /// - Parameter did: The decentralized identifier (DID) of the session.
+    func saveAccessToken(_ accessToken: String, for did: String) async throws
 
     /// Deletes the access token of the account.
     ///
@@ -70,49 +71,112 @@ public protocol SecureKeychainProtocol: Sendable {
     /// ```swift
     /// var accessToken: String?
     ///
-    /// func deleteAccessToken() throws {
+    /// func deleteAccessToken(for did: String) throws {
     ///     self.accessToken = nil
     /// }
     ///```
-    func deleteAccessToken() async throws
+    /// - Parameter did: The decentralized identifier (DID) of the session.
+    func deleteAccessToken(for did: String) async throws
 
     /// Saves the password of the account to the keychain.
     ///
     /// This can be either the user's real password or the App Password.
     ///
-    /// - Parameter password: The password of the account.
-    func savePassword(_ password: String) async throws
+    /// - Parameters:
+    ///   - password: The password of the account.
+    ///   - did: The decentralized identifier (DID) of the session.
+    func savePassword(_ password: String, for did: String) async throws
 
     /// Retrieves the password of the account from the keychain.
     ///
+    /// - Parameter did: The decentralized identifier (DID) of the session.
     /// - Returns: The password itself.
     ///
     /// - Throws: An error if the password doesn't exist.
-    func retrievePassword() async throws -> String
+    func retrievePassword(for did: String) async throws -> String
 
     /// Updates the password of the account into the keychain.
     ///
-    /// - Parameter newPassword: The new account password.
-    func updatePassword(_ newPassword: String) async throws
+    /// - Parameters:
+    ///   - newPassword: The new account password.
+    ///   - did: The decentralized identifier (DID) of the session.
+    func updatePassword(_ newPassword: String, for did: String) async throws
 
     /// Deletes the password of the account from the keychain.
-    func deletePassword() async throws
+    ///
+    /// - Parameter did: The decentralized identifier (DID) of the session.
+    func deletePassword(for did: String) async throws
 
     /// Saves the refresh token of the account to the keychain.
     ///
-    /// - Parameter refreshToken: The refresh token of the account.
-    func saveRefreshToken(_ refreshToken: String) async throws
+    /// - Parameters:
+    ///   - refreshToken: The refresh token of the account.
+    ///   - did: The decentralized identifier (DID) of the session.
+    func saveRefreshToken(_ refreshToken: String, for did: String) async throws
 
     /// Retrieves the refresh token of the account to the keychain.
     ///
+    /// - Parameter did: The decentralized identifier (DID) of the session.
     /// - Returns: The refresh token of the account.
     ///
     /// - Throws: An error if the refresh token doesn't exist.
-    func retrieveRefreshToken() async throws -> String
+    func retrieveRefreshToken(for did: String) async throws -> String
 
     /// Updates the refresh token of the account to the keychain.
-    func updateRefreshToken(_ newRefreshToken: String) async throws
+    ///
+    /// - Parameters:
+    ///   - newRefreshToken: The new refresh token.
+    ///   - did: The decentralized identifier (DID) of the session.
+    func updateRefreshToken(_ newRefreshToken: String, for did: String) async throws
 
     /// Deletes the refresh token of the account to the keychain.
-    func deleteRefreshToken() async throws
+    ///
+    /// - Parameter did: The decentralized identifier (DID) of the session.
+    func deleteRefreshToken(for did: String) async throws
+
+    // MARK: - Active Account
+
+    /// Saves the decentralized identifier (DID) of the currently active account.
+    ///
+    /// This allows the library to automatically resume the most recently used session
+    /// on app launch.
+    ///
+    /// - Parameter did: The DID of the active account.
+    func saveActiveAccountDID(_ did: String) async throws
+
+    /// Retrieves the decentralized identifier (DID) of the currently active account.
+    ///
+    /// - Returns: The DID of the active account, or `nil` if no account is set as active.
+    func retrieveActiveAccountDID() async throws -> String?
+
+    /// Clears the currently active account.
+    func clearActiveAccountDID() async throws
+
+    // MARK: - User Session
+
+    /// Retrieves the user session for a specific account.
+    ///
+    /// - Parameter did: The decentralized identifier (DID) of the session.
+    /// - Returns: The ``UserSession`` if it exists.
+    ///
+    /// - Throws: An error if the session doesn't exist.
+    func retrieveUserSession(for did: String) async throws -> UserSession
+    
+    /// Saves the user session for a specific account.
+    ///
+    /// - Parameters:
+    ///   - session: The ``UserSession`` to persist.
+    ///   - did: The decentralized identifier (DID) of the session.
+    func saveUserSession(_ session: UserSession, for did: String) async throws
+
+    /// Deletes the user session for a specific account.
+    ///
+    /// - Parameter did: The decentralized identifier (DID) of the session.
+    func deleteUserSession(for did: String) async throws
+
+    /// Lists all stored user session entries.
+    ///
+    /// - Parameter serviceName: The keychain service name to query. Defaults to `"ATProtoKit"`.
+    /// - Returns: An array of ``UserSession`` for all persisted accounts.
+    func listAllStoredUserSessions() async throws -> [UserSession]
 }

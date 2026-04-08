@@ -25,6 +25,9 @@ public struct APIClientService: Sendable {
     /// A logger for logging HTTP requests and responses.
     private var logger: SessionDebuggable? = nil
 
+    /// An optional interceptor that can handle specific HTTP responses (e.g., 401 auto-retry).
+    private let responseInterceptor: ATResponseInterceptor?
+
     /// The `UserAgent` instance to identify all network requests originating from the `ATProtoKit` sdk
     public static let userAgent: String = {
         let info = Bundle.main.infoDictionary
@@ -99,6 +102,7 @@ public struct APIClientService: Sendable {
         self.urlSession = URLSession(configuration: config, delegate: configuration.delegate, delegateQueue: configuration.delegateQueue)
         self.executor = configuration.responseProvider
         self.logger = configuration.logger
+        self.responseInterceptor = configuration.responseInterceptor
     }
 
 // MARK: Creating requests -
@@ -186,8 +190,8 @@ public struct APIClientService: Sendable {
     ///   - body: An optional `Encodable` body to be encoded and attached to the request.
     ///   - decodeTo: The type to decode the response into.
     /// - Returns: An instance of the specified `Decodable` type.
-    public func sendRequest<T: Decodable>(_ request: URLRequest, withEncodingBody body: (Encodable & Sendable)? = nil, decodeTo: T.Type) async throws -> T {
-        let data = try await self.performRequest(request, withEncodingBody: body)
+    public func sendRequest<T: Decodable>(_ request: URLRequest, maxRetries: Int = 1, withEncodingBody body: (Encodable & Sendable)? = nil, decodeTo: T.Type) async throws -> T {
+        let data = try await self.performRequestWithRetry(request, maxRetries: maxRetries, withEncodingBody: body)
 
         let decodedData = try JSONDecoder().decode(T.self, from: data)
         return decodedData
@@ -206,8 +210,8 @@ public struct APIClientService: Sendable {
     ///   - request: The `URLRequest` to send.
     ///   - body: An optional `Encodable` body to be encoded and attached to the request.
     /// - Returns: A `Data` object that contains the blob.
-    public func sendRequest(_ request: URLRequest, withEncodingBody body: (Encodable & Sendable)? = nil) async throws -> Data {
-        let data = try await self.performRequest(request, withEncodingBody: body)
+    public func sendRequest(_ request: URLRequest, maxRetries: Int = 1, withEncodingBody body: (Encodable & Sendable)? = nil) async throws -> Data {
+        let data = try await self.performRequestWithRetry(request, maxRetries: maxRetries, withEncodingBody: body)
         return data
     }
 
@@ -238,6 +242,39 @@ public struct APIClientService: Sendable {
         return decodedData
     }
 
+    private func performRequestWithRetry(_ request: URLRequest, maxRetries: Int, withEncodingBody body: (Encodable & Sendable)? = nil) async throws -> Data {
+        func calculateDelay(attempt: Int) -> Double {
+            let baseDelay = pow(2.0, Double(attempt))
+            let jitter = Double.random(in: 0...1.0)
+            return baseDelay + jitter
+        }
+        
+        for attempt in 0 ..< maxRetries {
+            do {
+                return try await performRequest(request, withEncodingBody: body)
+            } catch {
+                switch error {
+                case ATAPIError.unauthorized, ATAPIError.tooManyRequests:
+                    throw error
+                default:
+                    break
+                }
+                
+                if attempt < maxRetries - 1 {
+                    let delay = calculateDelay(attempt: attempt)
+                    if #available(iOS 16.0, *) {
+                        try await Task.sleep(for: .seconds(delay))
+                    } else {
+                        try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    }
+                } else {
+                    throw error
+                }
+            }
+        }
+        throw ATAPIError.unknown(error: nil, errorCode: nil, errorData: nil, httpHeaders: nil)
+    }
+    
     /// Private method to handle the common request sending logic.
     ///
     /// - Parameters:
@@ -264,61 +301,70 @@ public struct APIClientService: Sendable {
         self.logger?.logRequest(urlRequest, body: httpBodyData)
         #endif
 
-        do {
-            let (data, response): (Data, URLResponse)
-            if let executor = self.executor {
-                (data, response) = try await executor.execute(urlRequest)
-            } else {
-                (data, response) = try await urlSession.data(for: urlRequest)
-            }
-
-            #if DEBUG
-            self.logger?.logResponse(response, data: data, error: nil)
-            #endif
-            
-            if let httpResponse = response as? HTTPURLResponse {
-                switch httpResponse.statusCode {
+        var retryWhenUnauthorized: Bool = true
+        
+        while true {
+            do {
+                let (data, response): (Data, URLResponse)
+                if let executor = self.executor {
+                    (data, response) = try await executor.execute(urlRequest)
+                } else {
+                    (data, response) = try await urlSession.data(for: urlRequest)
+                }
+                
+                #if DEBUG
+                self.logger?.logResponse(response, data: data, error: nil)
+                #endif
+                
+                if let httpResponse = response as? HTTPURLResponse {
+                    switch httpResponse.statusCode {
                     case 200:
                         return data
                     case 400:
                         let errorResponse = try JSONDecoder().decode(ATHTTPResponseError.self, from: data)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: errorResponse)
                         #endif
                         throw ATAPIError.badRequest(error: errorResponse)
                     case 401:
+                        if retryWhenUnauthorized, let retriedRequest = try await responseInterceptor?.handleUnauthorizedResponse(for: urlRequest) {
+                            urlRequest = retriedRequest
+                            retryWhenUnauthorized = false
+                            continue
+                        }
+                        
                         let wwwAuthenticateHeader = httpResponse.allHeaderFields["WWW-Authenticate"] as? String
                         let errorResponse = try JSONDecoder().decode(ATHTTPResponseError.self, from: data)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: errorResponse)
                         #endif
                         throw ATAPIError.unauthorized(error: errorResponse, wwwAuthenticate: wwwAuthenticateHeader)
                     case 403:
                         let errorResponse = try JSONDecoder().decode(ATHTTPResponseError.self, from: data)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: errorResponse)
                         #endif
                         throw ATAPIError.forbidden(error: errorResponse)
                     case 404:
                         let errorResponse = try JSONDecoder().decode(ATHTTPResponseError.self, from: data)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: errorResponse)
                         #endif
                         throw ATAPIError.notFound(error: errorResponse)
                     case 409:
                         let errorResponse = try JSONDecoder().decode(AppBskyLexicon.Video.JobStatusDefinition.self, from: data)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: errorResponse)
                         #endif
                         throw ATJobStatusError.failedJob(error: errorResponse)
                     case 413:
                         let errorResponse = try JSONDecoder().decode(ATHTTPResponseError.self, from: data)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: errorResponse)
                         #endif
@@ -330,42 +376,42 @@ public struct APIClientService: Sendable {
                             nil
                         }
                         let errorResponse = try JSONDecoder().decode(ATHTTPResponseError.self, from: data)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: errorResponse)
                         #endif
                         throw ATAPIError.tooManyRequests(error: errorResponse, retryAfter: retryAfterValue)
                     case 500:
                         let errorResponse = try JSONDecoder().decode(ATHTTPResponseError.self, from: data)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: errorResponse)
                         #endif
                         throw ATAPIError.internalServerError(error: errorResponse)
                     case 501:
                         let errorResponse = try JSONDecoder().decode(ATHTTPResponseError.self, from: data)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: errorResponse)
                         #endif
                         throw ATAPIError.methodNotImplemented(error: errorResponse)
                     case 502:
                         let error = ATAPIError.badGateway
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: error)
                         #endif
                         throw error
                     case 503:
                         let error = ATAPIError.serviceUnavailable
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: error)
                         #endif
                         throw error
                     case 504:
                         let error = ATAPIError.gatewayTimeout
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: error)
                         #endif
@@ -375,23 +421,24 @@ public struct APIClientService: Sendable {
                         let errorCode = httpResponse.statusCode
                         let httpHeaders = httpResponse.allHeaderFields as? [String: String] ?? [:]
                         let error = ATAPIError.unknown(error: errorResponse, errorCode: errorCode, errorData: data, httpHeaders: httpHeaders)
-
+                        
                         #if DEBUG
                         self.logger?.logResponse(nil, data: nil, error: error)
                         #endif
                         throw error
+                    }
+                } else {
+                    #if DEBUG
+                    self.logger?.logResponse(nil, data: nil, error: URLError(.badServerResponse))
+                    #endif
+                    throw URLError(.badServerResponse)
                 }
-            } else {
+            } catch {
                 #if DEBUG
-                self.logger?.logResponse(nil, data: nil, error: URLError(.badServerResponse))
+                self.logger?.logResponse(nil, data: nil, error: error)
                 #endif
-                throw URLError(.badServerResponse)
+                throw error
             }
-        } catch {
-            #if DEBUG
-            self.logger?.logResponse(nil, data: nil, error: error)
-            #endif
-            throw error
         }
     }
 

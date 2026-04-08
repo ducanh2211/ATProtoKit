@@ -28,12 +28,12 @@ extension ATProtoBlueskyChat {
     /// - Throws: An ``ATProtoError``-conforming error type, depending on the issue. Go to
     /// ``ATAPIError`` and ``ATRequestPrepareError`` for more details.
     public func getConversaionForMembers(_ members: [String]) async throws -> ChatBskyLexicon.Conversation.GetConversationForMembersOutput {
-        guard let _ = try await self.getUserSession(),
+        guard let session = try await self.getUserSession(),
               let keychain = sessionConfiguration?.keychainProtocol else {
             throw ATRequestPrepareError.missingActiveSession
         }
 
-        let accessToken = try await keychain.retrieveAccessToken()
+        let accessToken = try await keychain.retrieveAccessToken(for: session.sessionDID)
 //        let sessionURL = session.serviceEndpoint.absoluteString
 
         guard let requestURL = URL(string: "\(APIHostname.bskyChat)/xrpc/chat.bsky.convo.getConvoForMembers") else {

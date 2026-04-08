@@ -35,7 +35,7 @@ extension ATProtoKit {
         }
 
         try await sessionConfiguration?.ensureValidToken()
-        let accessToken = try await keychain.retrieveAccessToken()
+        let accessToken = try await keychain.retrieveAccessToken(for: session.sessionDID)
         let sessionURL = session.serviceEndpoint.absoluteString
 
         guard let requestURL = URL(string: "\(sessionURL)/xrpc/app.bsky.unspecced.getConfig") else {

@@ -33,12 +33,12 @@ extension ATProtoKit {
         limit: Int? = 200,
         cursor: String? = nil
     ) async throws -> ComAtprotoLexicon.Sync.ListHostsOutput {
-        guard let _ = try await self.getUserSession(),
+        guard let session = try await self.getUserSession(),
               let keychain = sessionConfiguration?.keychainProtocol else {
             throw ATRequestPrepareError.missingActiveSession
         }
 
-        let accessToken = try await keychain.retrieveAccessToken()
+        let accessToken = try await keychain.retrieveAccessToken(for: session.sessionDID)
 //        let sessionURL = session.serviceEndpoint.absoluteString
 
         guard let requestURL = URL(string: "https://bsky.network/xrpc/com.atproto.sync.listHosts") else {

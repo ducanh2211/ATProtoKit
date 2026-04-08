@@ -114,7 +114,7 @@ extension ATProtoBluesky {
 
                     if let listAvatarImageField = listAvatarImageField,
                        let keychain = sessionConfiguration?.keychainProtocol {
-                        let accessToken = try await keychain.retrieveAccessToken()
+                        let accessToken = try await keychain.retrieveAccessToken(for: session.sessionDID)
                         let postEmbed = try await uploadImages(
                             [listAvatarImageField],
                             pdsURL: sessionURL,

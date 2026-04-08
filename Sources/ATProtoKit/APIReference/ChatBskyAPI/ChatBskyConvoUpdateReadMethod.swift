@@ -29,12 +29,12 @@ extension ATProtoBlueskyChat {
         from conversationID: String,
         to messageID: String? = nil
     ) async throws -> ChatBskyLexicon.Conversation.UpdateReadOutput {
-        guard let _ = try await self.getUserSession(),
+        guard let session = try await self.getUserSession(),
               let keychain = sessionConfiguration?.keychainProtocol else {
             throw ATRequestPrepareError.missingActiveSession
         }
 
-        let accessToken = try await keychain.retrieveAccessToken()
+        let accessToken = try await keychain.retrieveAccessToken(for: session.sessionDID)
 //        let sessionURL = session.serviceEndpoint.absoluteString
 
         guard let requestURL = URL(string: "\(APIHostname.bskyChat)/xrpc/chat.bsky.convo.updateRead") else {

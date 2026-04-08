@@ -37,6 +37,13 @@ public struct APIClientConfiguration: Sendable {
     /// An instance of ``SessionDebuggable`` to attach to `APIClientService`. Optional. Defaults to `nil`.
     var logger: SessionDebuggable? = nil
 
+    /// An optional ``ATResponseInterceptor`` that can handle specific HTTP responses.
+    ///
+    /// When set, the interceptor is invoked on `401 Unauthorized` responses,
+    /// giving it the opportunity to refresh credentials and return a new
+    /// `URLRequest` for automatic retry.
+    var responseInterceptor: ATResponseInterceptor? = nil
+
     /// Creates a new API client configuration with optional customization points.
     ///
     /// - Parameters:
@@ -49,17 +56,21 @@ public struct APIClientConfiguration: Sendable {
     ///   Defaults to `nil`.
     ///   - logger: An instance of ``SessionDebuggable`` to attach to `APIClientService`. Optional.
     ///   Defaults to `nil`.
+    ///   - responseInterceptor: An optional ``ATResponseInterceptor`` for handling specific HTTP responses.
+    ///   Defaults to `nil`.
     public init(
         urlSessionConfiguration: URLSessionConfiguration? = nil,
         delegate: (any URLSessionDelegate)? = nil,
         delegateQueue: OperationQueue? = nil,
         responseProvider: ATRequestExecutor? = nil,
-        logger: SessionDebuggable? = nil
+        logger: SessionDebuggable? = nil,
+        responseInterceptor: ATResponseInterceptor? = nil
     ) {
         self.urlSessionConfiguration = urlSessionConfiguration
         self.delegate = delegate
         self.delegateQueue = delegateQueue
         self.responseProvider = responseProvider
         self.logger = logger
+        self.responseInterceptor = responseInterceptor
     }
 }

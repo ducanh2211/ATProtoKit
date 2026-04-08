@@ -441,6 +441,32 @@ extension ATProtocolConfiguration {
     }
 }
 
+extension SessionConfigurationImpl {
+
+    /// An error type related to ``SessionConfigurationImpl``.
+    public enum ATProtocolConfigurationError: ATProtoError, LocalizedError {
+
+        /// No token was found.
+        ///
+        /// - Parameter message: The message for the error.
+        case noSessionToken(message: String)
+
+        /// The access and refresh tokens have both expired.
+        ///
+        /// - Parameter message: The message for the error.
+        case tokensExpired(message: String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .noSessionToken(let message):
+                return message
+            case .tokensExpired(let message):
+                return message
+            }
+        }
+    }
+}
+
 /// An error type related to CBOR processing issues.
 public enum CBORProcessingError: Error {
     
